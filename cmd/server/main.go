@@ -17,6 +17,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/redis/go-redis/v9"
 
+	"expense-tracker/internal/agent"
 	"expense-tracker/internal/config"
 	"expense-tracker/internal/handler"
 	"expense-tracker/internal/middleware"
@@ -81,10 +82,19 @@ func main() {
 	expenseService := service.NewExpenseService(expenseRepo, rdb)
 	budgetService := service.NewBudgetService(budgetRepo)
 
+	// ── AI assistant (disabled when no API key is configured) ────────────────
+	aiAgent := agent.New(agent.NewClient(cfg.LLMAPIKey, cfg.LLMModel, cfg.LLMBaseURL))
+	if aiAgent.Enabled() {
+		log.Printf("assistant enabled (model %s via %s)", cfg.LLMModel, cfg.LLMBaseURL)
+	} else {
+		log.Println("assistant disabled: LLM_API_KEY not set")
+	}
+
 	authHandler := handler.NewAuthHandler(authService)
 	categoryHandler := handler.NewCategoryHandler(categoryService)
 	expenseHandler := handler.NewExpenseHandler(expenseService)
 	budgetHandler := handler.NewBudgetHandler(budgetService)
+	chatHandler := handler.NewChatHandler(aiAgent, expenseService, categoryService, budgetService)
 
 	// ── Gin router ───────────────────────────────────────────────────────────
 	r := gin.New()
@@ -121,6 +131,9 @@ func main() {
 
 		protected.GET("/budget", budgetHandler.Get)
 		protected.PUT("/budget", budgetHandler.Upsert)
+
+		protected.POST("/chat", chatHandler.Send)
+		protected.GET("/chat/status", chatHandler.Status)
 	}
 
 	// ── HTTP server with graceful shutdown ────────────────────────────────────

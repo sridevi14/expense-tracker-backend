@@ -15,6 +15,12 @@ type Config struct {
 	JWTSecret     string
 	CORSOrigin    string
 
+	// AI assistant. When the key is empty the assistant is simply disabled.
+	// Any OpenAI-compatible endpoint works (OpenAI, a LiteLLM gateway, Ollama).
+	LLMAPIKey  string
+	LLMModel   string
+	LLMBaseURL string
+
 	// Raw DB fields needed by entrypoint (exposed for health checks)
 	DBHost string
 	DBPort string
@@ -54,10 +60,15 @@ func Load() (*Config, error) {
 		RedisPassword: getEnv("REDIS_PASSWORD", ""),
 		JWTSecret:     getEnv("JWT_SECRET", ""),
 		CORSOrigin:    getEnv("CORS_ORIGIN", "http://localhost:5173"),
-		DBHost:        dbHost,
-		DBPort:        dbPort,
-		DBUser:        dbUser,
-		DBName:        dbName,
+
+		LLMAPIKey:  getEnv("LLM_API_KEY", ""),
+		LLMModel:   getEnv("LLM_MODEL", "gpt-4o-mini"),
+		LLMBaseURL: getEnv("LLM_BASE_URL", "https://api.openai.com/v1"),
+
+		DBHost: dbHost,
+		DBPort: dbPort,
+		DBUser: dbUser,
+		DBName: dbName,
 	}
 
 	if cfg.JWTSecret == "" {

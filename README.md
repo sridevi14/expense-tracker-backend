@@ -312,3 +312,49 @@ Applied globally to all routes in this order:
 3. **Logger** — logs method, path, status, latency
 4. **CORS** — sets `Access-Control-Allow-*` headers
 5. **RateLimiter** — Redis counter per client IP, 100 req/min
+
+## AI Assistant (agentic chat)
+
+A chat assistant that records expenses and answers spending questions by calling
+the existing services as tools. It runs entirely server-side in `internal/agent`.
+
+**Setup** — point it at any OpenAI-compatible endpoint in `.env`. With an empty
+`LLM_API_KEY` the assistant is disabled and the chat panel says so:
+
+```
+LLM_API_KEY=...
+LLM_MODEL=gpt-4o-mini
+LLM_BASE_URL=https://api.openai.com/v1
+```
+
+The client speaks `POST {LLM_BASE_URL}/chat/completions` with function calling
+and `Authorization: Bearer`, so OpenAI, a LiteLLM gateway and Ollama all work.
+
+**Endpoints**
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/chat` | One conversation turn. Body: `{ message, history, confirm? }` |
+| `GET` | `/api/chat/status` | `{ enabled: bool }` — lets the UI hide the widget |
+
+The response is `{ reply, tool_calls, pending_action?, messages }`. The client is
+stateless-friendly: it stores `messages` and echoes it back as `history`.
+
+**Tools available to the model**
+
+| Tool | Writes? |
+|---|---|
+| `add_expense` | yes — runs immediately |
+| `list_expenses`, `get_summary`, `list_categories`, `get_budget` | no |
+| `set_budget` | yes — runs immediately |
+| `update_expense`, `delete_expense` | yes — **requires user confirmation** |
+
+Destructive tools do not execute on the first call. The executor returns
+`confirmation_required` and the turn carries a `pending_action`; the UI shows a
+Confirm button and posts the action back as `confirm` to execute it.
+
+Every tool is scoped to the authenticated user's id from the JWT — the model
+never supplies a user id, so it cannot reach another user's data.
+
+**Testing without an API key** — `go test ./internal/agent/ -run TestExecutorLive -v`
+exercises all tools against a live Postgres/Redis (skips if either is down).
